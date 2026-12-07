@@ -13,3 +13,6 @@ evals/reports/
 
 # local explainer, not part of the package
 explicacion.html
+
+# Local working notes for Claude Code, not part of the project
+CLAUDE.md

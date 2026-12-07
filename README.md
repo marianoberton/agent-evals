@@ -3,7 +3,6 @@
 A test runner for LLM agents that produces a number you can gate a deploy on.
 
 [![CI](https://github.com/marianoberton/agent-evals/actions/workflows/ci.yml/badge.svg)](https://github.com/marianoberton/agent-evals/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/agent-evals.svg)](https://www.npmjs.com/package/agent-evals)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Most agent evals ask one LLM to grade another on a 1–5 scale. You cannot gate a deploy on that number. It is slow, it costs money every run, and asking the same question twice gives you two answers.
@@ -14,10 +13,10 @@ This library makes those checks first-class. For the judgments that genuinely ne
 
 ## What it catches
 
-A sales agent for a car dealership, with three bugs planted in it:
+A sales agent for a car dealership, with two bugs planted in it: it haggles instead of handing a price negotiation to a person, and it leaks a phone number on the contact path. The haggling path is also slow and expensive. The suite is [`tests/fixtures/failing.suite.ts`](tests/fixtures/failing.suite.ts), and CI checks that it stays red:
 
 ```
-$ agent-evals run evals/buggy.suite.ts --fail-under
+$ agent-evals run tests/fixtures/failing.suite.ts --fail-under
 
 buggy-agent  score 0.64  (threshold 0.90)  ✗ fail
 
@@ -130,6 +129,8 @@ So the cassette records the **real** duration, token count and cost of each reco
 
 A replayed suite still fails a 25-second turn, and fails it identically every time. That is the load-bearing decision in the whole recording layer.
 
+The cassettes committed in this repository are not real recordings: [`scripts/seed-dealership-cassettes.ts`](scripts/seed-dealership-cassettes.ts) and [`scripts/seed-calibration-cassettes.ts`](scripts/seed-calibration-cassettes.ts) write them through the real client with a fake transport and invented answers, so their timings and costs are synthetic. `agent-evals record` against the live API writes real ones.
+
 CI is forced into strict replay whenever `process.env.CI` is set: it can never spend money, and never flake on someone else's outage.
 
 ### The judge cannot see anything that changes between runs
@@ -157,7 +158,7 @@ plan(outcome, kase) {
 }
 ```
 
-That indirection lets the runner collect every judge in a case, group them by identical state, and issue one request per group. Two judges on the same reply become one call carrying two questions instead of two calls each re-sending the conversation. In the reference measurements that is roughly ten times faster and twelve times cheaper, and it falls out of the architecture rather than out of a cache.
+That indirection lets the runner collect every judge in a case, group them by identical state, and issue one request per group. Two judges on the same reply become one call carrying two questions instead of two calls each re-sending the conversation. The saving falls out of the architecture rather than out of a cache.
 
 Question keys are namespaced on the wire and mapped back before a scorer sees them, so two scorers can both use the key `q`. Plans are iterated in sorted order, so the request body — and therefore the cassette key — is identical regardless of which scorer finished planning first.
 
@@ -165,10 +166,10 @@ Question keys are namespaced on the wire and mapped back before a scorer sees th
 
 Jev cannot return a value outside your schema. Give it three options and it returns one of those three. It **can** return the wrong one of the three, and any honest case for gating on a model's probability has to deal with that.
 
-So label the cases whose answer you already know, and ask:
+So label the cases whose answer you already know, and ask. The example below is [`examples/calibration/calibrate.suite.ts`](examples/calibration/calibrate.suite.ts) replaying its committed cassettes. **Its probabilities are invented** ([`scripts/seed-calibration-cassettes.ts`](scripts/seed-calibration-cassettes.ts)), picked to look like a slightly overconfident judge. It shows how to read the table. It is not a measurement of Jev.
 
 ```
-$ agent-evals calibrate evals/grounded.suite.ts
+$ agent-evals calibrate examples/calibration/calibrate.suite.ts
 
 jev:grounded  n=6  brier=0.176  max gap=0.31
 
@@ -183,12 +184,15 @@ jev:grounded  n=6  brier=0.176  max gap=0.31
 
 Read the 0.9–1.0 row: the judge promised 0.95 and delivered 0.67. Gating at 0.90 on this data **would have let a wrong answer through**. The safe cut was 0.94.
 
-That is why the suite above uses `passAbove: 0.94` and not the round number. Re-run `calibrate` whenever the question, the model or the prompt changes, because a threshold is only as current as the data behind it.
+That is why the suite sketched above uses `passAbove: 0.94` and not the round number. With real labels the table would differ, and so would the cut. Re-run `calibrate` whenever the question, the model or the prompt changes, because a threshold is only as current as the data behind it.
 
 ## Using it
 
+Not published to npm yet. Until it is, build it from source:
+
 ```bash
-npm i -D agent-evals
+git clone https://github.com/marianoberton/agent-evals && cd agent-evals
+pnpm install && pnpm build    # the CLI is then dist/cli.js
 ```
 
 ```bash
@@ -222,10 +226,10 @@ await expectAgent(runTurn, deps)
 
 `expectAgent` throws a plain `Error`, so it needs no test framework at all and works under jest or `node:test`.
 
-**In CI:**
+**In CI.** The Action in [`action/`](action/) runs the package through `npx`, so it only works once the package is on npm. Until then, see how this repository's own [`ci.yml`](.github/workflows/ci.yml) runs the built CLI. Once published:
 
 ```yaml
-- uses: marianoberton/agent-evals/action@v0
+- uses: marianoberton/agent-evals/action@v0.1.0
   with:
     suites: evals/*.suite.ts
     baseline: evals/baseline.json
@@ -300,9 +304,9 @@ src/vitest/     defineEvals, expectAgent
 src/yaml/       case loader with file:field errors
 ```
 
-292 tests across 21 files, 92.8% statements. Roughly as much test and example code as source. Three runtime dependencies: `zod`, `yaml`, `picocolors`.
+292 tests across 21 files, 92.8% statements (`pnpm test:coverage`, which CI runs). Roughly as much test and example code as source. Three runtime dependencies: `zod`, `yaml`, `picocolors`.
 
-Five examples run in CI **offline, with no API key**: a passing agent, a deliberately broken one that must stay broken, a YAML suite, a calibration suite, and a full dealership suite with two Jev judges replaying from committed cassettes.
+Five examples run in CI **offline, with no API key**: a passing agent, a deliberately broken one that must stay broken, a YAML suite, a calibration suite, and a full dealership suite with two Jev judges replaying from committed cassettes (seeded with invented answers, as described above).
 
 ## What this is not
 
@@ -317,7 +321,7 @@ Honest limits:
 
 ## Related
 
-[guarded-agent](https://github.com/marianoberton/guarded-agent) — a runtime for conversational agents that run inside a real operation, where deterministic gates handle policy, a System One model handles bounded decisions, and the LLM only writes. It is the reference consumer of this library.
+[guarded-agent](https://github.com/marianoberton/guarded-agent) — a runtime for conversational agents that run inside a real operation, where deterministic gates handle policy, a System One model handles bounded decisions, and the LLM only writes. [`examples/guarded-agent/`](examples/guarded-agent/) shows how to adapt its `runTurn` to this library, against a stand-in with the same shape. The two are not wired together yet: guarded-agent's own eval suites are written for agent-evals, but they do not run in its CI.
 
 ## Documentation
 

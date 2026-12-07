@@ -72,10 +72,10 @@ Improvements are reported and never block. New and removed cases are listed, nev
 
 ## Choosing a Jev threshold
 
-Do not pick `passAbove: 0.9` because it looks like a lot. Label the cases whose answer you already know, then ask:
+Do not pick `passAbove: 0.9` because it looks like a lot. Label the cases whose answer you already know, then ask. The output below is `examples/calibration/calibrate.suite.ts`, whose probabilities are **invented** (`scripts/seed-calibration-cassettes.ts`): it shows how to read the table, not how Jev performs.
 
 ```bash
-agent-evals calibrate evals/dealership.suite.ts
+agent-evals calibrate examples/calibration/calibrate.suite.ts
 ```
 
 ```

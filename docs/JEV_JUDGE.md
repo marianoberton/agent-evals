@@ -2,7 +2,7 @@
 
 Most agent evals end with an LLM asked to score a reply from 1 to 5. That number is slow, expensive, and different every time you ask. You cannot gate a deploy on it.
 
-`jevJudge` asks [Jev](https://docs.typesafe.ai) instead — a System One model that takes a `state` and typed `questions` and returns **calibrated probabilities**, in about 100 ms, for cents. `0.91` compares to a threshold. A paragraph does not.
+`jevJudge` asks [Jev](https://docs.typesafe.ai) instead — a System One model that takes a `state` and typed `questions` and returns **calibrated probabilities**, in about 400 ms, for cents. `0.91` compares to a threshold. A paragraph does not.
 
 ```ts
 scorers: [
